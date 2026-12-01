@@ -11,6 +11,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import io.github.alienhunt.auth.AuthClient;
+
 /** Ajustes de pantalla comunes a todas las Activities. */
 public final class UiUtils {
 
@@ -51,9 +53,17 @@ public final class UiUtils {
 
     /** Cierra la sesión: vuelve al Login y vacía la pila de pantallas (no se puede volver atrás). */
     public static void cerrarSesion(AppCompatActivity activity) {
+        AppAuth.clear();
+        AuthClient auth = AppAuth.client(activity);
+        if (auth != null) auth.signOut();
+        volverAlLogin(activity);
+    }
+
+    static void volverAlLogin(AppCompatActivity activity) {
         Intent intent = new Intent(activity, Login.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         activity.startActivity(intent);
+        activity.finish();
     }
 
     /** Vuelve al menú principal sin crear una copia nueva si ya estaba en la pila. */

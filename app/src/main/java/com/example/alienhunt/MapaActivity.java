@@ -29,6 +29,9 @@ import java.util.Random;
  */
 public class MapaActivity extends AppCompatActivity implements JuegoEstacion.Oyente {
 
+    static final String EXTRA_PLAYER_NAME = "com.example.alienhunt.PLAYER_NAME";
+    static final String EXTRA_PLAYER_UID = "com.example.alienhunt.PLAYER_UID";
+
     private JuegoEstacion juego;
 
     private TextView txtHud;
@@ -56,6 +59,13 @@ public class MapaActivity extends AppCompatActivity implements JuegoEstacion.Oye
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        String uid = AppAuth.admittedUid(this);
+        String nombre = getIntent().getStringExtra(EXTRA_PLAYER_NAME);
+        if (uid == null || !uid.equals(getIntent().getStringExtra(EXTRA_PLAYER_UID))
+                || nombre == null || nombre.trim().isEmpty()) {
+            UiUtils.volverAlLogin(this);
+            return;
+        }
         UiUtils.configurarPantalla(this);
         setContentView(R.layout.activity_mapa);
         UiUtils.aplicarInsets(findViewById(R.id.main));
@@ -70,8 +80,6 @@ public class MapaActivity extends AppCompatActivity implements JuegoEstacion.Oye
         btnEmergencia = findViewById(R.id.btnEmergencia);
         btnHablar = findViewById(R.id.btnHablar);
 
-        // El jugador usa el nombre de su perfil
-        String nombre = new PerfilStorage(this).cargarPerfil().getNombre();
         juego = new JuegoEstacion(nombre, new Random(), this);
         ((MapaView) findViewById(R.id.mapaView)).setJuego(juego);
 
@@ -99,6 +107,7 @@ public class MapaActivity extends AppCompatActivity implements JuegoEstacion.Oye
     @Override
     protected void onResume() {
         super.onResume();
+        if (juego == null) return;
         handler.post(refresco);
         if (dialogosAbiertos == 0) juego.setPausado(false);
     }
@@ -107,7 +116,7 @@ public class MapaActivity extends AppCompatActivity implements JuegoEstacion.Oye
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(refresco);
-        juego.setPausado(true);
+        if (juego != null) juego.setPausado(true);
     }
 
     @Override

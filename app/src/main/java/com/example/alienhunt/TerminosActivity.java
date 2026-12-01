@@ -18,6 +18,10 @@ public class TerminosActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!AppAuth.canAcceptTerms(this)) {
+            UiUtils.volverAlLogin(this);
+            return;
+        }
         UiUtils.configurarPantalla(this);
         setContentView(R.layout.activity_terminos);
         UiUtils.aplicarInsets(findViewById(R.id.main));
@@ -33,6 +37,10 @@ public class TerminosActivity extends AppCompatActivity {
         });
 
         btnAceptar.setOnClickListener(v -> {
+            if (!AppAuth.acceptTerms(this)) {
+                rechazar();
+                return;
+            }
             startActivity(new Intent(this, MenuActivity.class));
             finish(); // los términos no deben quedar en la pila al volver atrás
         });
