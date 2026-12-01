@@ -13,8 +13,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.firebase.firestore.FirebaseFirestoreException;
-
 /**
  * Crear (o editar) el perfil: nombre de jugador + avatar elegido en un carrusel.
  */
@@ -169,6 +167,7 @@ public class CrearPerfilActivity extends AppCompatActivity {
         String avatar = Avatares.CLAVES[adapter.getSeleccionado()];
         saving = true;
         btnGuardar.setEnabled(false);
+        btnGuardar.setText(R.string.profile_saving);
         edtNombre.setEnabled(false);
         storage.guardarPerfil(uid, new PerfilUsuario(nombre, avatar), editando).addOnCompleteListener(task -> {
             if (isFinishing() || isDestroyed()) return;
@@ -178,14 +177,13 @@ public class CrearPerfilActivity extends AppCompatActivity {
             }
             if (!task.isSuccessful()) {
                 Exception error = task.getException();
-                if (error instanceof FirebaseFirestoreException
-                        && ((FirebaseFirestoreException) error).getCode()
-                        == FirebaseFirestoreException.Code.FAILED_PRECONDITION) {
+                if (error instanceof PerfilStorage.ProfileAlreadyExistsException) {
                     Toast.makeText(this, R.string.profile_load_failed, Toast.LENGTH_LONG).show();
                     finish();
                     return;
                 }
                 saving = false;
+                btnGuardar.setText(editando ? R.string.btn_guardar : R.string.btn_crear);
                 btnGuardar.setEnabled(true);
                 edtNombre.setEnabled(true);
                 Toast.makeText(this, R.string.profile_save_failed, Toast.LENGTH_LONG).show();

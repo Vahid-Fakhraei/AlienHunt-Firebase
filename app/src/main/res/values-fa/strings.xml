@@ -32,4 +32,5 @@
     <string name="profile_load_failed">بارگیری نمایه انجام نشد. دوباره آن را باز کنید.</string>
     <string name="profile_save_failed">ذخیره نمایه انجام نشد. دوباره تلاش کنید.</string>
     <string name="profile_name_too_long">حداکثر از %1$d نویسه استفاده کنید.</string>
+    <string name="profile_saving">ذخیره پس از اتصال…</string>
 </resources>

@@ -3,18 +3,25 @@ package com.example.alienhunt;
 import android.content.Context;
 
 import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.TaskCompletionSource;
 import com.google.android.gms.tasks.Tasks;
-import com.google.firebase.firestore.DocumentReference;
-import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.FirebaseFirestoreException;
-import com.google.firebase.firestore.Source;
+import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.DatabaseError;
+import com.google.firebase.database.DatabaseException;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.database.MutableData;
+import com.google.firebase.database.Transaction;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Server-backed profile storage scoped to the admitted Firebase account. */
+/** Private profile persistence for the admitted Firebase account. */
 final class PerfilStorage {
     static final int MAX_NAME_LENGTH = 40;
+
+    static final class ProfileAlreadyExistsException extends Exception {}
 
     private final Context context;
 
@@ -24,21 +31,24 @@ final class PerfilStorage {
 
     Task<PerfilUsuario> cargarPerfil(String uid) {
         if (!isCurrentAccount(uid)) return unavailable();
-        return profile(uid).get(Source.SERVER).continueWith(task -> {
-            if (!task.isSuccessful()) throw task.getException();
-            if (!isCurrentAccount(uid)) throw new IllegalStateException("Profile session changed");
-            if (task.getResult().getMetadata().hasPendingWrites()) {
-                throw new IllegalStateException("Profile write is still pending");
-            }
-            if (!task.getResult().exists()) return null;
+        try {
+            return profile(uid).get().continueWith(task -> {
+                if (!task.isSuccessful()) throw task.getException();
+                if (!isCurrentAccount(uid)) throw new IllegalStateException("Profile session changed");
+                DataSnapshot snapshot = task.getResult();
+                if (!snapshot.exists()) return null;
 
-            String nombre = task.getResult().getString("nombre");
-            String avatar = task.getResult().getString("avatar");
-            if (nombre == null || nombre.trim().isEmpty() || avatar == null) {
-                throw new IllegalStateException("Invalid profile document");
-            }
-            return new PerfilUsuario(nombre, avatar);
-        });
+                String nombre = snapshot.child("nombre").getValue(String.class);
+                String avatar = snapshot.child("avatar").getValue(String.class);
+                if (nombre == null || nombre.trim().isEmpty() || nombre.length() > MAX_NAME_LENGTH
+                        || !Arrays.asList(Avatares.CLAVES).contains(avatar)) {
+                    throw new IllegalStateException("Invalid profile data");
+                }
+                return new PerfilUsuario(nombre, avatar);
+            });
+        } catch (DatabaseException error) {
+            return Tasks.forException(error);
+        }
     }
 
     Task<Void> guardarPerfil(String uid, PerfilUsuario perfil, boolean editando) {
@@ -46,23 +56,38 @@ final class PerfilStorage {
         Map<String, Object> data = new HashMap<>();
         data.put("nombre", perfil.getNombre());
         data.put("avatar", perfil.getAvatar());
-        DocumentReference document = profile(uid);
-        return document.getFirestore().runTransaction(transaction -> {
-            if (transaction.get(document).exists() != editando) {
-                throw new FirebaseFirestoreException("Profile changed on another device",
-                        FirebaseFirestoreException.Code.FAILED_PRECONDITION);
-            }
-            transaction.set(document, data);
-            return null;
-        });
+
+        try {
+            DatabaseReference reference = profile(uid);
+            if (editando) return reference.updateChildren(data);
+
+            TaskCompletionSource<Void> completion = new TaskCompletionSource<>();
+            reference.runTransaction(new Transaction.Handler() {
+                @Override public Transaction.Result doTransaction(MutableData current) {
+                    if (current.getValue() != null) return Transaction.abort();
+                    current.setValue(data);
+                    return Transaction.success(current);
+                }
+
+                @Override public void onComplete(DatabaseError error, boolean committed,
+                                                 DataSnapshot snapshot) {
+                    if (error != null) completion.setException(error.toException());
+                    else if (!committed) completion.setException(new ProfileAlreadyExistsException());
+                    else completion.setResult(null);
+                }
+            }, false);
+            return completion.getTask();
+        } catch (DatabaseException error) {
+            return Tasks.forException(error);
+        }
     }
 
     private boolean isCurrentAccount(String uid) {
         return uid != null && uid.equals(AppAuth.admittedUid(context));
     }
 
-    private static DocumentReference profile(String uid) {
-        return FirebaseFirestore.getInstance().collection("users").document(uid);
+    private static DatabaseReference profile(String uid) {
+        return FirebaseDatabase.getInstance().getReference("users").child(uid);
     }
 
     private static <T> Task<T> unavailable() {

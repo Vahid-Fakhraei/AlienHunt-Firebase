@@ -82,4 +82,5 @@
     <string name="profile_load_failed">Could not load the profile. Try opening it again.</string>
     <string name="profile_save_failed">Could not save the profile. Try again.</string>
     <string name="profile_name_too_long">Use at most %1$d characters.</string>
+    <string name="profile_saving">Saving when connected…</string>
 </resources>
