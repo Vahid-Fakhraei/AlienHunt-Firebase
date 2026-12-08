@@ -24,3 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AlienHunt"
 include(":app")
+
+include(":auth-library")

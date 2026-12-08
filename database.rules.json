@@ -1,0 +1,22 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.email_verified === true",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email_verified === true && newData.exists()",
+        ".validate": "newData.hasChildren(['nombre', 'avatar'])",
+        "nombre": {
+          ".validate": "newData.isString() && newData.val().length <= 40 && newData.val().matches(/^.*[^\u0000- ].*$/)"
+        },
+        "avatar": {
+          ".validate": "newData.isString() && (newData.val() === 'predator_1' || newData.val() === 'predator_2' || newData.val() === 'predator_3' || newData.val() === 'predator_4')"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -30,6 +31,10 @@ public class CrearPerfilActivity extends AppCompatActivity {
 
     /** true si al abrir esta pantalla ya existía un perfil (modo edición). */
     private boolean editando;
+    private String uid;
+    private TextView btnGuardar;
+    private boolean profileLoaded;
+    private boolean saving;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,30 +43,51 @@ public class CrearPerfilActivity extends AppCompatActivity {
         setContentView(R.layout.activity_crear_perfil);
         UiUtils.aplicarInsets(findViewById(R.id.main));
 
+        uid = AppAuth.admittedUid(this);
+        if (uid == null) {
+            UiUtils.volverAlLogin(this);
+            return;
+        }
         storage = new PerfilStorage(this);
-        editando = storage.existePerfil();
-
         TextView txtTitulo = findViewById(R.id.txtTitulo);
         edtNombre = findViewById(R.id.edtNombre);
         txtSeleccionado = findViewById(R.id.txtSeleccionado);
         recyclerAvatares = findViewById(R.id.recyclerAvatares);
-        TextView btnGuardar = findViewById(R.id.btnCrear);
+        btnGuardar = findViewById(R.id.btnCrear);
 
-        int seleccionInicial = 0;
-        if (savedInstanceState != null) {
-            seleccionInicial = savedInstanceState.getInt(KEY_SELECCION, 0);
-        } else if (editando) {
-            PerfilUsuario perfil = storage.cargarPerfil();
-            edtNombre.setText(perfil.getNombre());
-            edtNombre.setSelection(edtNombre.length());
-            seleccionInicial = Avatares.indiceDe(perfil.getAvatar());
-        }
-
-        txtTitulo.setText(editando ? R.string.editar_perfil : R.string.crear_perfil);
-        btnGuardar.setText(editando ? R.string.btn_guardar : R.string.btn_crear);
-
+        boolean restoreDraft = savedInstanceState != null
+                && savedInstanceState.getBoolean("profile_loaded");
+        int seleccionInicial = restoreDraft ? savedInstanceState.getInt(KEY_SELECCION) : 0;
         configurarCarrusel(seleccionInicial);
+        btnGuardar.setEnabled(false);
+        edtNombre.setEnabled(false);
         btnGuardar.setOnClickListener(v -> guardarPerfil());
+        storage.cargarPerfil(uid).addOnCompleteListener(task -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!uid.equals(AppAuth.admittedUid(this))) {
+                UiUtils.volverAlLogin(this);
+                return;
+            }
+            if (!task.isSuccessful()) {
+                Toast.makeText(this, R.string.profile_load_failed, Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+            PerfilUsuario perfil = task.getResult();
+            editando = perfil != null;
+            if (editando && !restoreDraft) {
+                edtNombre.setText(perfil.getNombre());
+                edtNombre.setSelection(edtNombre.length());
+                int indice = Avatares.indiceDe(perfil.getAvatar());
+                seleccionar(indice);
+                layoutManager.scrollToPositionWithOffset(indice, 0);
+            }
+            txtTitulo.setText(editando ? R.string.editar_perfil : R.string.crear_perfil);
+            btnGuardar.setText(editando ? R.string.btn_guardar : R.string.btn_crear);
+            profileLoaded = true;
+            edtNombre.setEnabled(true);
+            btnGuardar.setEnabled(true);
+        });
 
         // Volver sin guardar: regresa a la pantalla anterior (menú o juego)
         findViewById(R.id.btnVolver).setOnClickListener(v -> finish());
@@ -129,20 +155,49 @@ public class CrearPerfilActivity extends AppCompatActivity {
             return;
         }
 
-        String avatar = Avatares.CLAVES[adapter.getSeleccionado()];
-        storage.guardarPerfil(new PerfilUsuario(nombre, avatar));
-
-        if (!editando) {
-            // Primera vez: pasamos al juego (el menú queda debajo en la pila)
-            startActivity(new Intent(this, GameActivity.class));
+        if (nombre.length() > PerfilStorage.MAX_NAME_LENGTH) {
+            edtNombre.setError(getString(R.string.profile_name_too_long, PerfilStorage.MAX_NAME_LENGTH));
+            return;
         }
-        // Si se estaba editando, basta con volver: GameActivity se refresca en onResume
-        finish();
+        if (!uid.equals(AppAuth.admittedUid(this))) {
+            UiUtils.volverAlLogin(this);
+            return;
+        }
+        if (saving) return;
+        String avatar = Avatares.CLAVES[adapter.getSeleccionado()];
+        saving = true;
+        btnGuardar.setEnabled(false);
+        btnGuardar.setText(R.string.profile_saving);
+        edtNombre.setEnabled(false);
+        storage.guardarPerfil(uid, new PerfilUsuario(nombre, avatar), editando).addOnCompleteListener(task -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!uid.equals(AppAuth.admittedUid(this))) {
+                UiUtils.volverAlLogin(this);
+                return;
+            }
+            if (!task.isSuccessful()) {
+                Exception error = task.getException();
+                if (error instanceof PerfilStorage.ProfileAlreadyExistsException) {
+                    Toast.makeText(this, R.string.profile_load_failed, Toast.LENGTH_LONG).show();
+                    finish();
+                    return;
+                }
+                saving = false;
+                btnGuardar.setText(editando ? R.string.btn_guardar : R.string.btn_crear);
+                btnGuardar.setEnabled(true);
+                edtNombre.setEnabled(true);
+                Toast.makeText(this, R.string.profile_save_failed, Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (!editando) startActivity(new Intent(this, GameActivity.class));
+            finish();
+        });
     }
 
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
-        outState.putInt(KEY_SELECCION, adapter.getSeleccionado());
+        outState.putBoolean("profile_loaded", profileLoaded);
+        if (adapter != null) outState.putInt(KEY_SELECCION, adapter.getSeleccionado());
     }
 }
